@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>반도체 Photo 공정 시뮬레이터 v2</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap');
+:root {
+  --bg:#03070f; --surface:#080f1e; --panel:#0b1526;
+  --border:#1a2d50; --accent:#00d4ff; --accent2:#ff6b35;
+  --accent3:#7fff6b; --warn:#ffcc00; --err:#ff4444;
+  --text:#c8dff5; --muted:#4a6080;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh;overflow:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,0.025) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+header{position:relative;z-index:10;padding:12px 28px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:rgba(8,15,30,0.95);backdrop-filter:blur(10px);}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-icon{width:30px;height:30px;background:linear-gradient(135deg,var(--accent),#0066ff);clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);animation:pulse-logo 2s ease-in-out infinite;}
+@keyframes pulse-logo{0%,100%{filter:brightness(1);}50%{filter:brightness(1.5) drop-shadow(0 0 8px var(--accent));}}
+.logo h1{font-size:14px;font-weight:700;letter-spacing:.1em;color:var(--accent);text-transform:uppercase;}
+.logo span{color:var(--text);font-weight:300;}
+.status-bar{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--accent3);display:flex;gap:16px;}
+.status-item::before{content:'● ';color:var(--accent3);}
+.main-layout{position:relative;z-index:1;display:grid;grid-template-columns:210px 1fr 310px;height:calc(100vh - 53px);}
+.steps-panel{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;padding:14px 0;}
+.panel-title{font-size:9px;font-weight:600;letter-spacing:.25em;color:var(--muted);text-transform:uppercase;padding:0 14px 10px;font-family:'Share Tech Mono',monospace;}
+.step-item{padding:10px 14px;cursor:pointer;border-left:3px solid transparent;transition:all .2s;}
+.step-item:hover{background:rgba(0,212,255,0.05);}
+.step-item.active{border-left-color:var(--accent);background:rgba(0,212,255,0.08);}
+.step-item.completed{border-left-color:var(--accent3);}
+.step-num{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-bottom:3px;display:flex;align-items:center;gap:5px;}
+.step-check{display:inline-block;width:13px;height:13px;border:1px solid var(--muted);border-radius:50%;font-size:7px;line-height:13px;text-align:center;transition:all .3s;}
+.step-item.completed .step-check{background:var(--accent3);border-color:var(--accent3);color:#000;}
+.step-item.active .step-check{border-color:var(--accent);box-shadow:0 0 6px var(--accent);}
+.step-name{font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px;}
+.step-sub{font-size:10px;color:var(--muted);font-family:'Share Tech Mono',monospace;}
+.viz-area{display:flex;flex-direction:column;background:var(--bg);overflow:hidden;}
+.viz-header{padding:12px 22px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.step-title-big{font-size:18px;font-weight:900;color:#fff;}
+.step-title-big span{color:var(--accent);}
+.step-sub-title{font-size:15px;font-weight:700;color:var(--text);margin-top:1px;}
+.step-counter{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);}
+.canvas-container{flex:1;display:flex;align-items:center;justify-content:center;padding:18px;position:relative;overflow:hidden;}
+canvas{border:1px solid var(--border);background:#020509;box-shadow:0 0 40px rgba(0,212,255,0.08);border-radius:4px;}
+.result-badges{position:absolute;top:22px;left:22px;display:flex;flex-direction:column;gap:5px;}
+.badge{padding:4px 9px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:10px;font-weight:600;border:1px solid;display:flex;align-items:center;gap:5px;}
+.badge.ok{background:rgba(127,255,107,0.08);border-color:rgba(127,255,107,0.4);color:var(--accent3);}
+.badge.warn{background:rgba(255,204,0,0.08);border-color:rgba(255,204,0,0.4);color:var(--warn);}
+.badge.err{background:rgba(255,68,68,0.08);border-color:rgba(255,68,68,0.4);color:var(--err);}
+.badge.accent{background:rgba(0,212,255,0.06);border-color:rgba(0,212,255,0.3);color:var(--accent);}
+.badge-dot{width:5px;height:5px;border-radius:50%;background:currentColor;}
+.viz-controls{padding:10px 22px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;background:var(--surface);}
+.btn{padding:7px 16px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:'Exo 2',sans-serif;font-size:12px;font-weight:600;letter-spacing:.05em;cursor:pointer;transition:all .2s;text-transform:uppercase;position:relative;overflow:hidden;}
+.btn::before{content:'';position:absolute;inset:0;background:var(--accent);transform:translateX(-100%);transition:transform .2s;opacity:.1;}
+.btn:hover::before{transform:translateX(0);}
+.btn:hover{border-color:var(--accent);color:var(--accent);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700;}
+.btn.primary:hover{background:#00b8d9;box-shadow:0 0 16px rgba(0,212,255,.4);}
+.btn:disabled{opacity:.3;cursor:not-allowed;pointer-events:none;}
+.progress-bar{flex:1;height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .5s ease;}
+.info-panel{background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;}
+.info-card{background:var(--panel);border:1px solid var(--border);border-radius:5px;overflow:hidden;}
+.info-card-title{padding:7px 11px;font-size:9px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);font-family:'Share Tech Mono',monospace;display:flex;align-items:center;gap:6px;}
+.info-card-title::before{content:'';width:5px;height:5px;background:var(--accent);border-radius:50%;box-shadow:0 0 5px var(--accent);}
+.info-card-body{padding:11px;}
+.info-desc{font-size:12px;line-height:1.6;color:var(--text);margin-bottom:9px;}
+.param-control{margin-bottom:11px;}
+.param-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
+.param-label{font-size:11px;color:var(--muted);font-family:'Share Tech Mono',monospace;}
+.param-value-display{font-size:11px;color:var(--accent);font-family:'Share Tech Mono',monospace;font-weight:700;}
+.param-slider{width:100%;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:var(--border);outline:none;cursor:pointer;}
+.param-slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid rgba(0,212,255,.3);box-shadow:0 0 6px rgba(0,212,255,.5);}
+.param-range{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);font-family:'Share Tech Mono',monospace;margin-top:3px;}
+.result-grid{display:grid;gap:6px;}
+.result-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);}
+.result-label{font-size:11px;color:var(--muted);font-family:'Share Tech Mono',monospace;}
+.result-val{font-size:11px;font-family:'Share Tech Mono',monospace;font-weight:700;}
+.result-val.ok{color:var(--accent3);}
+.result-val.warn{color:var(--warn);}
+.result-val.err{color:var(--err);}
+.result-val.accent{color:var(--accent);}
+.formula-box{background:rgba(150,50,255,0.06);border:1px solid rgba(150,50,255,0.2);border-radius:4px;padding:7px 10px;font-size:10px;color:#bb88ff;font-family:'Share Tech Mono',monospace;line-height:1.7;margin-top:8px;}
+.layer-legend{display:flex;flex-direction:column;gap:6px;}
+.legend-item{display:flex;align-items:center;gap:7px;font-size:11px;}
+.legend-color{width:22px;height:9px;border-radius:2px;border:1px solid rgba(255,255,255,.1);flex-shrink:0;}
+.legend-name{color:var(--text);}
+.legend-type{color:var(--muted);font-family:'Share Tech Mono',monospace;margin-left:auto;font-size:9px;}
+.anim-overlay{position:absolute;inset:0;pointer-events:none;}
+.uv-beam{position:absolute;top:0;width:100%;height:0;background:linear-gradient(180deg,rgba(150,50,255,.5) 0%,rgba(100,0,255,.08) 80%,transparent 100%);pointer-events:none;}
+.uv-beam.active{animation:uv-sweep 1.8s ease-in-out forwards;}
+@keyframes uv-sweep{0%{height:0;opacity:1;}70%{height:100%;opacity:.7;}100%{height:100%;opacity:0;}}
+.canvas-tooltip{position:absolute;bottom:50px;right:22px;background:rgba(8,15,30,0.9);border:1px solid var(--border);border-radius:3px;padding:5px 9px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);}
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.auto-dot{width:7px;height:7px;border-radius:50%;background:var(--accent3);display:none;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.2;}}
+.auto-dot.active{display:inline-block;animation:blink 1s infinite;}
+select.param-slider{height:26px;padding:2px 6px;background:#0b1526;color:#00d4ff;border:1px solid #1a2d50;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:11px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <h1>Photo<span>Sim</span> &nbsp;|&nbsp; 반도체 노광 공정 시뮬레이터 v2</h1>
+  </div>
+  <div class="status-bar">
+    <span class="status-item" id="hdrNode">NODE: 28nm</span>
+    <span class="status-item" id="hdrCD">CD: --</span>
+    <span class="status-item" id="hdrStatus">READY</span>
+  </div>
+</header>
+<div class="main-layout">
+  <div class="steps-panel">
+    <div class="panel-title">// 공정 단계</div>
+    <div id="stepList"></div>
+  </div>
+  <div class="viz-area">
+    <div class="viz-header">
+      <div>
+        <div class="step-title-big">Step <span id="stepNum">01</span></div>
+        <div class="step-sub-title" id="stepNameDisplay">웨이퍼 준비</div>
+      </div>
+      <div class="step-counter" id="stepCounter">STEP 1 / 7</div>
+    </div>
+    <div class="canvas-container" id="canvasContainer">
+      <canvas id="mainCanvas" width="640" height="300"></canvas>
+      <div class="anim-overlay"><div class="uv-beam" id="uvBeam"></div></div>
+      <div class="result-badges" id="resultBadges"></div>
+      <div class="canvas-tooltip">CROSS-SECTION VIEW  |  NOT TO SCALE</div>
+    </div>
+    <div class="viz-controls">
+      <button class="btn" id="prevBtn" onclick="prevStep()">◀ PREV</button>
+      <button class="btn primary" id="nextBtn" onclick="nextStep()">NEXT ▶</button>
+      <button class="btn" onclick="toggleAuto()"><span style="display:flex;align-items:center;gap:5px;"><span class="auto-dot" id="autoDot"></span>AUTO</span></button>
+      <button class="btn" onclick="resetAll()">↺ RESET</button>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+  </div>
+  <div class="info-panel" id="infoPanel"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  GLOBAL PHYSICS PARAMETERS
+// ══════════════════════════════════════════
+const P = {
+  waferDiam: 300, waferResistivity: 10,
+  oxTemp: 900, oxTime: 60, oxAtm: 'dry',
+  prRPM: 3000, prViscosity: 5, prType: 'positive',
+  wavelength: 193, NA: 1.35, k1: 0.40, dose: 25, doseThreshold: 20,
+  tmahConc: 2.38, devTime: 60, devTemp: 23,
+  etchGas: 'CF4', rfPower: 200, pressure: 30, selectivity: 5,
+  ashTemp: 200,
+};
+
+// ══════════════════════════════════════════
+//  PHYSICS MODELS
+// ══════════════════════════════════════════
+
+// Meyerhofer spin-coat: t = k * eta^(1/3) / sqrt(omega)  [nm]
+function calcPRthickness(rpm, eta) {
+  return Math.max(10, Math.round(94.5 * Math.pow(eta, 1/3) / Math.sqrt(rpm) * 1000));
+}
+
+// Rayleigh resolution
+function calcCD(lam, NA, k1) { return (k1 * lam / NA).toFixed(1); }
+function calcDOF(lam, NA) { return (0.5 * lam / (NA * NA)).toFixed(1); }
+
+// Exposure latitude (% above threshold)
+function calcEL(dose, thr) { return ((dose / thr - 1) * 100).toFixed(1); }
+
+// Deal-Grove oxide thickness [nm] – simplified Arrhenius
+function calcOxThk(tempC, timMin, atm) {
+  const T = tempC + 273.15, kB = 8.617e-5;
+  let A, B;
+  if (atm === 'dry') {
+    B = 8.5e7  * Math.exp(-1.23 / (kB * T));
+    A = 0.165  * Math.exp(-(tempC - 900) * 0.003);
+  } else {
+    B = 3.86e8 * Math.exp(-0.78 / (kB * T));
+    A = 0.226  * Math.exp(-(tempC - 900) * 0.002);
+  }
+  const t = timMin / 60;
+  const tau = (A * A) / (4 * B);
+  const x = (A / 2) * (Math.sqrt(1 + (t + tau) * 4 * B / (A * A)) - 1);
+  return Math.max(1, Math.round(x * 1000));
+}
+
+// RIE etch rate [nm/min]  ER ~ P_RF * gasF / pressure
+function calcEtchRate(rfW, pMTorr, gas) {
+  const gF = {CF4: 1.0, CHF3: 0.7, HBr: 0.5};
+  return Math.max(1, Math.round(rfW * (gF[gas] || 1) / (pMTorr * 0.15)));
+}
+
+// Sidewall profile angle [deg]  90=vertical; lower RF or higher P -> more isotropic
+function calcAngle(rfW, pMTorr) {
+  return Math.max(60, Math.min(90, 90 - (pMTorr / rfW) * 120)).toFixed(1);
+}
+
+// Simplified Mack develop rate [nm/s]
+function calcDevRate(conc, temp, dose, thr) {
+  const M = Math.max(0, (dose - thr * 0.7) / thr);
+  return Math.max(0, ((50 * Math.pow(conc / 2.38, 1.2)) * M * Math.exp(0.02 * (temp - 23)))).toFixed(0);
+}
+
+// CD bias from develop [nm]
+function calcCDBias(devRate, devSec, cd) {
+  const removal = parseFloat(devRate) * devSec / 1000;
+  return Math.max(0, (1 - Math.min(removal, 1)) * 6).toFixed(1);
+}
+
+function getDerived() {
+  const oxThk  = calcOxThk(P.oxTemp, P.oxTime, P.oxAtm);
+  const prThk  = calcPRthickness(P.prRPM, P.prViscosity);
+  const cd     = parseFloat(calcCD(P.wavelength, P.NA, P.k1));
+  const dof    = parseFloat(calcDOF(P.wavelength, P.NA));
+  const el     = parseFloat(calcEL(P.dose, P.doseThreshold));
+  const devR   = parseFloat(calcDevRate(P.tmahConc, P.devTemp, P.dose, P.doseThreshold));
+  const etchR  = calcEtchRate(P.rfPower, P.pressure, P.etchGas);
+  const angle  = parseFloat(calcAngle(P.rfPower, P.pressure));
+  const cdBias = parseFloat(calcCDBias(devR, P.devTime, cd));
+  const finalCD = (cd + cdBias).toFixed(1);
+
+  const expSt = P.dose < P.doseThreshold * 0.9 ? 'err' : el > 70 ? 'warn' : 'ok';
+  const dofSt = dof < 50 ? 'err' : dof < 80 ? 'warn' : 'ok';
+  const cdSt  = Math.abs(parseFloat(finalCD) - 28) > 10 ? 'err' :
+                Math.abs(parseFloat(finalCD) - 28) > 5  ? 'warn' : 'ok';
+  return { oxThk, prThk, cd, dof, el, devR, etchR, angle, cdBias, finalCD, expSt, dofSt, cdSt };
+}
+
+// ══════════════════════════════════════════
+//  CANVAS HELPERS
+// ══════════════════════════════════════════
+const SX = 45, SW = 550, BASE_Y = 230;
+function getCtx() {
+  const c = document.getElementById('mainCanvas');
+  return { ctx: c.getContext('2d'), W: c.width, H: c.height };
+}
+function grid(ctx, W, H) {
+  ctx.strokeStyle = 'rgba(0,212,255,0.03)'; ctx.lineWidth = 1;
+  for (let x=0;x<W;x+=20) { ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for (let y=0;y<H;y+=20) { ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+}
+function lbl(ctx, t, x, y, c='rgba(0,212,255,.65)', s=10) {
+  ctx.save();ctx.font=`${s}px Share Tech Mono,monospace`;ctx.fillStyle=c;ctx.fillText(t,x,y);ctx.restore();
+}
+function dimV(ctx, x, y1, y2, t, c='rgba(0,212,255,.45)') {
+  ctx.save();ctx.strokeStyle=c;ctx.lineWidth=1;ctx.setLineDash([3,3]);
+  ctx.beginPath();ctx.moveTo(x,y1);ctx.lineTo(x,y2);ctx.stroke();ctx.setLineDash([]);
+  // tick marks
+  [y1,y2].forEach(y=>{ctx.beginPath();ctx.moveTo(x-4,y);ctx.lineTo(x+4,y);ctx.stroke();});
+  ctx.font='9px Share Tech Mono,monospace';ctx.fillStyle=c;ctx.fillText(t,x+5,(y1+y2)/2);
+  ctx.restore();
+}
+function arrH(ctx, x1, x2, y, c='rgba(0,212,255,.5)') {
+  ctx.save();ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+  [[x1,4],[x2,-4]].forEach(([x,d])=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+d,y-3);ctx.lineTo(x+d,y+3);ctx.closePath();ctx.fill();});
+  ctx.restore();
+}
+function phyPx(val, maxV, maxPx) { return Math.max(3, Math.min(maxPx, val / maxV * maxPx)); }
+
+// Layer draw helpers
+function drawSi(ctx, surfY, H) {
+  const g = ctx.createLinearGradient(0,surfY,0,H);
+  g.addColorStop(0,'#222255');g.addColorStop(.5,'#18183a');g.addColorStop(1,'#080818');
+  ctx.fillStyle=g;ctx.fillRect(SX,surfY,SW,H-surfY);
+  ctx.fillStyle='rgba(80,80,180,.2)';
+  for(let x=SX+9;x<SX+SW;x+=18) for(let y=surfY+9;y<H;y+=14) {ctx.beginPath();ctx.arc(x,y,1,0,Math.PI*2);ctx.fill();}
+}
+function drawOx(ctx, surfY, oxPx) {
+  if(oxPx<1)return;
+  const g=ctx.createLinearGradient(0,surfY-oxPx,0,surfY);
+  g.addColorStop(0,'#6a9acc');g.addColorStop(.5,'#4a7ab0');g.addColorStop(1,'#2a5a8a');
+  ctx.fillStyle=g;ctx.fillRect(SX,surfY-oxPx,SW,oxPx);
+  ctx.fillStyle='rgba(180,220,255,.12)';ctx.fillRect(SX,surfY-oxPx,SW,3);
+}
+function drawPRfull(ctx, surfY, prPx, pos) {
+  if(prPx<1)return;
+  const col1=pos?'#cc3300':'#006633', col2=pos?'#881500':'#004422';
+  const g=ctx.createLinearGradient(0,surfY-prPx,0,surfY);
+  g.addColorStop(0,col1);g.addColorStop(1,col2);
+  ctx.fillStyle=g;ctx.fillRect(SX,surfY-prPx,SW,prPx);
+  ctx.fillStyle='rgba(255,180,140,.1)';ctx.fillRect(SX,surfY-prPx,SW,3);
+}
+
+// Compute pattern openings from CD [nm]
+function getOpens(cd) {
+  const gap = Math.max(4, cd * 1.8); // px
+  const pitch = gap * 2.2;
+  const ops = [];
+  let x = 55;
+  while (x + gap < SW - 20) { ops.push([x, Math.round(gap)]); x += Math.round(pitch); }
+  return ops;
+}
+
+// ══════════════════════════════════════════
+//  STEP DRAW FUNCTIONS
+// ══════════════════════════════════════════
+function drawWafer() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  drawSi(ctx,BASE_Y,H);
+  ctx.fillStyle='rgba(100,100,220,.18)';ctx.fillRect(SX,BASE_Y,SW,3);
+  lbl(ctx,'Silicon (Si) — Single Crystal Substrate',SX+10,BASE_Y+28,'#8888cc',10);
+  lbl(ctx,'Crystal plane <100>',SX+10,BASE_Y+44,'#6666aa',10);
+  lbl(ctx,`Resistivity: ${P.waferResistivity} Ω·cm`,SX+10,BASE_Y+58,'#5555aa',10);
+  arrH(ctx,SX,SX+SW,BASE_Y-20,'rgba(0,212,255,.4)');
+  lbl(ctx,`Ø ${P.waferDiam} mm Wafer`,SX+SW/2-45,BASE_Y-24,'rgba(0,212,255,.5)',10);
+  const chips=Math.floor(Math.PI*Math.pow(P.waferDiam/2,2)/400);
+  lbl(ctx,`≈ ${chips.toLocaleString()} dies (20×20mm²)`,SX+SW-180,BASE_Y+20,'rgba(127,255,107,.5)',9);
+  lbl(ctx,'STEP 01 — Wafer Preparation (RCA Clean)',SX,H-8,'rgba(0,212,255,.3)',9);
+}
+function drawOxide() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived();
+  const oxPx=phyPx(d.oxThk,200,55);
+  drawSi(ctx,BASE_Y,H);drawOx(ctx,BASE_Y,oxPx);
+  lbl(ctx,`SiO₂  (${d.oxThk} nm)`,SX+10,BASE_Y-oxPx/2+4,'#88bbdd',10);
+  dimV(ctx,SX+SW+14,BASE_Y-oxPx,BASE_Y,`${d.oxThk}nm`,'rgba(100,180,255,.55)');
+  const tN=(P.oxTemp-700)/500, tC=`rgba(${Math.round(255*tN)},${Math.round(100*(1-tN))},50,.7)`;
+  ctx.fillStyle=`rgba(${Math.round(255*tN)},${Math.round(100*(1-tN))},50,.1)`;
+  ctx.strokeStyle=tC;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(W-58,50,24,0,Math.PI*2);ctx.fill();ctx.stroke();
+  lbl(ctx,`${P.oxTemp}°C`,W-72,47,tC,10);lbl(ctx,P.oxAtm==='dry'?'Dry O₂':'Wet H₂O',W-70,60,tC,9);
+  lbl(ctx,'Si Substrate',SX+10,BASE_Y+32,'#8888cc',10);
+  lbl(ctx,`STEP 02 — Deal-Grove Oxidation | ${P.oxAtm} | ${P.oxTime}min`,SX,H-8,'rgba(0,212,255,.3)',9);
+}
+function drawPR() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived();
+  const oxPx=phyPx(d.oxThk,200,50), prPx=phyPx(d.prThk,1200,65);
+  const pos = P.prType==='positive';
+  drawSi(ctx,BASE_Y,H);drawOx(ctx,BASE_Y,oxPx);drawPRfull(ctx,BASE_Y-oxPx,prPx,pos);
+  const prTop=BASE_Y-oxPx-prPx;
+  for(let i=0;i<5;i++){
+    const ax=SX+55+i*100;
+    ctx.strokeStyle=pos?'rgba(255,80,0,.3)':'rgba(50,200,100,.3)';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.arc(ax,prTop-16,9,0.4,Math.PI*2-.4);ctx.stroke();
+    ctx.fillStyle=pos?'rgba(255,80,0,.3)':'rgba(50,200,100,.3)';
+    ctx.beginPath();ctx.moveTo(ax+9,prTop-12);ctx.lineTo(ax+13,prTop-8);ctx.lineTo(ax+5,prTop-8);ctx.fill();
+  }
+  lbl(ctx,`${P.prRPM} RPM`,SX+8,prTop-24,pos?'rgba(255,120,60,.7)':'rgba(60,220,120,.7)',10);
+  lbl(ctx,`${pos?'Positive':'Negative'} PR — ${d.prThk} nm`,SX+10,prTop+prPx/2+4,pos?'#ff8866':'#66ff88',10);
+  dimV(ctx,SX-16,prTop,BASE_Y-oxPx,`${d.prThk}nm`,pos?'rgba(255,120,60,.5)':'rgba(60,220,120,.5)');
+  lbl(ctx,`SiO₂ ${d.oxThk}nm`,SX+8,BASE_Y-oxPx/2+3,'#88aacc',9);
+  lbl(ctx,`STEP 03 — Spin Coat ${P.prRPM}RPM | η=${P.prViscosity}cSt → ${d.prThk}nm`,SX,H-8,'rgba(0,212,255,.3)',9);
+}
+function drawExposure() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived(); const ops=getOpens(d.cd);
+  const oxPx=phyPx(d.oxThk,200,50), prPx=phyPx(d.prThk,1200,60);
+  const prTop=BASE_Y-oxPx-prPx;
+  // Mask
+  const mY=12,mH=14;
+  ctx.fillStyle='#0a0a12';ctx.fillRect(SX,mY,SW,mH);
+  ctx.fillStyle='rgba(180,180,200,.08)';ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,mY,ow,mH));
+  lbl(ctx,'Photomask',SX+8,mY+10,'rgba(180,180,180,.45)',9);
+  lbl(ctx,`CD target: ${d.cd}nm`,SX+SW-100,mY+10,'rgba(0,212,255,.55)',9);
+  // Lens
+  const lY=mY+mH+12;
+  ctx.strokeStyle='rgba(0,212,255,.5)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.ellipse(SX+SW/2,lY,SW/2*.94,9,0,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle='rgba(0,212,255,.04)';ctx.beginPath();ctx.ellipse(SX+SW/2,lY,SW/2*.94,9,0,0,Math.PI*2);ctx.fill();
+  lbl(ctx,`Lens  NA=${P.NA}  λ=${P.wavelength}nm`,SX+SW/2-75,lY+14,'rgba(0,212,255,.5)',9);
+  // UV beams
+  const uvR=P.wavelength<=14?'255,200,255':P.wavelength<=200?'150,50,255':'200,80,255';
+  ops.forEach(([ox,ow])=>{
+    const ug=ctx.createLinearGradient(0,lY+9,0,prTop);
+    ug.addColorStop(0,`rgba(${uvR},.75)`);ug.addColorStop(1,`rgba(${uvR},.04)`);
+    ctx.fillStyle=ug;ctx.fillRect(SX+ox,lY+9,ow,prTop-lY-9);
+  });
+  // Layers
+  drawSi(ctx,BASE_Y,H);drawOx(ctx,BASE_Y,oxPx);
+  // PR unexposed + exposed
+  ctx.fillStyle='#aa2000';ctx.fillRect(SX,prTop,SW,prPx);
+  const ea=Math.min(1,P.dose/(P.doseThreshold*1.5));
+  ops.forEach(([ox,ow])=>{
+    const eg=ctx.createLinearGradient(0,prTop,0,BASE_Y-oxPx);
+    eg.addColorStop(0,`rgba(255,${Math.round(80+100*ea)},0,${.65+.3*ea})`);
+    eg.addColorStop(1,`rgba(200,55,0,${.5+.3*ea})`);
+    ctx.fillStyle=eg;ctx.fillRect(SX+ox,prTop,ow,prPx);
+  });
+  lbl(ctx,'Exposed PR',SX+ops[0][0]+2,prTop+prPx/2+3,'#ff8844',9);
+  const sc=d.expSt==='ok'?'rgba(127,255,107,.5)':d.expSt==='warn'?'rgba(255,204,0,.5)':'rgba(255,68,68,.6)';
+  lbl(ctx,`Dose:${P.dose}mJ/cm² Thr:${P.doseThreshold}mJ/cm² EL:${d.el}% DOF:${d.dof}nm`,SX,H-8,sc,9);
+}
+function drawDevelop() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived(); const ops=getOpens(d.cd);
+  const oxPx=phyPx(d.oxThk,200,50), prPx=phyPx(d.prThk,1200,60);
+  const prTop=BASE_Y-oxPx-prPx;
+  const pos=P.prType==='positive';
+  // Developer liquid zone
+  ctx.fillStyle='rgba(80,180,255,.04)';ctx.fillRect(SX,20,SW,prTop-20);
+  lbl(ctx,`TMAH ${P.tmahConc}%  |  ${P.devTemp}°C  |  ${P.devTime}s  Dev.Rate:${d.devR}nm/s`,SX+8,38,'rgba(100,200,255,.5)',9);
+  drawSi(ctx,BASE_Y,H);drawOx(ctx,BASE_Y,oxPx);
+  // PR remaining (positive: gaps at openings; negative: only at openings)
+  ctx.fillStyle=pos?'#aa2000':'#005533';
+  if(pos){
+    let px=SX; ops.forEach(([ox,ow])=>{ctx.fillRect(px,prTop,(SX+ox)-px,prPx);px=SX+ox+ow;});
+    ctx.fillRect(px,prTop,(SX+SW)-px,prPx);
+    // Partial dissolve indicator
+    const dc=Math.min(1,parseFloat(d.devR)*P.devTime/4000);
+    ops.forEach(([ox,ow])=>{
+      ctx.fillStyle=`rgba(180,50,0,${(1-dc)*.35})`;
+      ctx.fillRect(SX+ox,prTop,ow,prPx*(1-dc));
+      for(let i=0;i<3;i++){
+        ctx.fillStyle='rgba(200,100,50,.18)';ctx.beginPath();
+        ctx.arc(SX+ox+Math.random()*ow,prTop+Math.random()*prPx,1.5+Math.random()*2,0,Math.PI*2);ctx.fill();
+      }
+      ctx.fillStyle='#aa2000';
+    });
+  } else {
+    ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,prTop,ow,prPx));
+  }
+  lbl(ctx,'PR 패턴 (식각 마스크)',SX+6,prTop+prPx/2+3,'#cc4422',9);
+  lbl(ctx,`Final CD: ${d.finalCD}nm (Litho:${d.cd}nm + Bias:+${d.cdBias}nm)`,SX,H-8,'rgba(0,212,255,.4)',9);
+}
+function drawEtch() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived(); const ops=getOpens(d.cd);
+  const oxPx=phyPx(d.oxThk,200,50), prPx=phyPx(d.prThk,1200,55);
+  const oxY=BASE_Y-oxPx, prY=oxY-prPx;
+  const pos=P.prType==='positive';
+  drawSi(ctx,BASE_Y,H);
+  // Patterned oxide under PR mask
+  const og=ctx.createLinearGradient(0,oxY,0,BASE_Y);
+  og.addColorStop(0,'#5a8ac0');og.addColorStop(1,'#2a5a8a');ctx.fillStyle=og;
+  if(pos){let px=SX;ops.forEach(([ox,ow])=>{ctx.fillRect(px,oxY,(SX+ox)-px,oxPx);px=SX+ox+ow;});ctx.fillRect(px,oxY,(SX+SW)-px,oxPx);}
+  else {ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,oxY,ow,oxPx));}
+  // PR mask
+  ctx.fillStyle='#aa2000';
+  if(pos){let px=SX;ops.forEach(([ox,ow])=>{ctx.fillRect(px,prY,(SX+ox)-px,prPx);px=SX+ox+ow;});ctx.fillRect(px,prY,(SX+SW)-px,prPx);}
+  else {ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,prY,ow,prPx));}
+  // Sidewall slope from anisotropy
+  const slopePx=oxPx*Math.tan((90-d.angle)*Math.PI/180);
+  const ionCols=['rgba(150,50,255,.7)','rgba(100,100,255,.5)','rgba(200,100,255,.6)'];
+  const etchZones=pos?ops:ops;
+  etchZones.forEach(([ox,ow])=>{
+    for(let i=0;i<8;i++){
+      const ix=SX+ox+Math.random()*ow, iy1=48+Math.random()*44;
+      ctx.strokeStyle=ionCols[i%3];ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(ix,iy1);ctx.lineTo(ix+Math.random()*3-1.5,oxY);ctx.stroke();
+      ctx.fillStyle='rgba(200,160,255,.8)';ctx.beginPath();ctx.arc(ix,iy1,1.5,0,Math.PI*2);ctx.fill();
+    }
+    if(slopePx>.5){
+      ctx.fillStyle='rgba(70,70,150,.3)';
+      ctx.beginPath();ctx.moveTo(SX+ox,oxY);ctx.lineTo(SX+ox+slopePx,BASE_Y);ctx.lineTo(SX+ox,BASE_Y);ctx.closePath();ctx.fill();
+      ctx.beginPath();ctx.moveTo(SX+ox+ow,oxY);ctx.lineTo(SX+ox+ow-slopePx,BASE_Y);ctx.lineTo(SX+ox+ow,BASE_Y);ctx.closePath();ctx.fill();
+    }
+  });
+  const gN={CF4:'CF₄',CHF3:'CHF₃',HBr:'HBr'};
+  lbl(ctx,`${gN[P.etchGas]} Plasma | ${P.rfPower}W | ${P.pressure}mTorr`,SX+8,52,'rgba(150,50,255,.7)',9);
+  lbl(ctx,`EtchRate:${d.etchR}nm/min  ProfileAngle:${d.angle}°  Select:${P.selectivity}:1`,SX,H-8,'rgba(150,50,255,.5)',9);
+}
+function drawFinal() {
+  const {ctx,W,H}=getCtx(); ctx.clearRect(0,0,W,H); grid(ctx,W,H);
+  const d=getDerived(); const ops=getOpens(d.cd);
+  const oxPx=phyPx(d.oxThk,200,52);
+  const pos=P.prType==='positive';
+  drawSi(ctx,BASE_Y,H);
+  // Final oxide pattern
+  const og=ctx.createLinearGradient(0,BASE_Y-oxPx,0,BASE_Y);
+  og.addColorStop(0,'#7abce0');og.addColorStop(.3,'#4a7ab0');og.addColorStop(1,'#2a5a8a');
+  ctx.fillStyle=og;
+  if(pos){let px=SX;ops.forEach(([ox,ow])=>{const sw=(SX+ox)-px;if(sw>0)ctx.fillRect(px,BASE_Y-oxPx,sw,oxPx);px=SX+ox+ow;});ctx.fillRect(px,BASE_Y-oxPx,(SX+SW)-px,oxPx);}
+  else {ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,BASE_Y-oxPx,ow,oxPx));}
+  // Shine
+  ctx.fillStyle='rgba(180,230,255,.2)';
+  if(pos){let px=SX;ops.forEach(([ox,ow])=>{const sw=(SX+ox)-px;if(sw>0)ctx.fillRect(px,BASE_Y-oxPx,sw,3);px=SX+ox+ow;});ctx.fillRect(px,BASE_Y-oxPx,(SX+SW)-px,3);}
+  else {ops.forEach(([ox,ow])=>ctx.fillRect(SX+ox,BASE_Y-oxPx,ow,3));}
+  // CD annotation
+  const finCD=parseFloat(d.finalCD);
+  const cc=d.cdSt==='ok'?'rgba(127,255,107,.7)':d.cdSt==='warn'?'rgba(255,204,0,.7)':'rgba(255,68,68,.7)';
+  if(ops.length>0){
+    const [ox,ow]=ops[0];
+    arrH(ctx,SX,SX+ox,BASE_Y-oxPx-26,cc);
+    lbl(ctx,`${finCD}nm`,SX+ox/2-12,BASE_Y-oxPx-30,cc,9);
+  }
+  // Pass/Fail indicator
+  const pass=d.cdSt==='ok';
+  ctx.fillStyle=pass?'rgba(100,255,100,.1)':'rgba(255,68,68,.1)';
+  ctx.strokeStyle=pass?'rgba(100,255,100,.5)':'rgba(255,68,68,.5)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(W-57,50,22,0,Math.PI*2);ctx.fill();ctx.stroke();
+  if(pass){
+    ctx.strokeStyle='rgba(100,255,100,.8)';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(W-68,50);ctx.lineTo(W-58,60);ctx.lineTo(W-45,40);ctx.stroke();
+    lbl(ctx,'PASS',W-71,76,'rgba(100,255,100,.7)',9);
+  } else {
+    ctx.strokeStyle='rgba(255,68,68,.8)';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(W-68,40);ctx.lineTo(W-46,62);ctx.moveTo(W-46,40);ctx.lineTo(W-68,62);ctx.stroke();
+    lbl(ctx,'FAIL',W-70,76,'rgba(255,68,68,.7)',9);
+  }
+  lbl(ctx,`SiO₂ 최종 패턴  |  CD=${finCD}nm  |  목표:28nm  |  오차:${(finCD-28).toFixed(1)}nm`,SX,H-8,
+    pass?'rgba(127,255,107,.5)':'rgba(255,68,68,.5)',9);
+}
+
+// ══════════════════════════════════════════
+//  STEP DEFINITIONS
+// ══════════════════════════════════════════
+const STEPS = [
+  {
+    name:'웨이퍼 준비', sub:'WAFER PREPARATION',
+    desc:'단결정 실리콘 웨이퍼를 세정(RCA Clean)하여 표면 오염물을 제거합니다. 웨이퍼 직경이 클수록 한 장당 다이 수가 증가하여 원가가 절감됩니다.',
+    controls:[
+      {key:'waferDiam',   label:'웨이퍼 직경',    min:100, max:450, step:50,   unit:'mm'},
+      {key:'waferResistivity', label:'저항률 (도핑)', min:0.001, max:100, step:1, unit:'Ω·cm'},
+    ],
+    formula:'다이수 ≈ π(D/2)² / A_die − π·D / √(2·A_die)',
+    legend:[{c:'#222255',n:'Si Substrate',t:'SUBSTRATE'}],
+    computeRows: (d)=>[
+      {l:'예상 다이 수(20×20)', v:`~${Math.floor(Math.PI*Math.pow(P.waferDiam/2,2)/400).toLocaleString()}`, s:'accent'},
+      {l:'웨이퍼 면적', v:`${(Math.PI*Math.pow(P.waferDiam/2,2)/100).toFixed(0)} cm²`, s:'accent'},
+    ],
+    draw: drawWafer
+  },
+  {
+    name:'산화막 증착', sub:'THERMAL OXIDATION',
+    desc:'열산화(Thermal Oxidation)로 SiO₂ 게이트 절연막을 형성합니다. 온도·시간·분위기(Dry/Wet)에 따라 Deal-Grove 모델로 두께가 결정됩니다.',
+    controls:[
+      {key:'oxTemp', label:'산화 온도', min:700, max:1200, step:10, unit:'°C'},
+      {key:'oxTime', label:'산화 시간', min:1,   max:240,  step:5,  unit:'min'},
+      {key:'oxAtm',  label:'분위기',    type:'select', options:['dry','wet']},
+    ],
+    formula:'x² + A·x = B·(t+τ)  [Deal-Grove Model]',
+    legend:[{c:'#222255',n:'Si',t:'SUBSTRATE'},{c:'#4a7ab0',n:'SiO₂',t:'OXIDE'}],
+    computeRows: (d)=>[
+      {l:'SiO₂ 두께',  v:`${d.oxThk} nm`, s:'accent'},
+      {l:'성장 모드',  v:d.oxThk<40?'Linear 지배':'Parabolic 지배', s:'ok'},
+    ],
+    draw: drawOxide
+  },
+  {
+    name:'PR 코팅', sub:'SPIN COATING',
+    desc:'포토레지스트를 스핀 코터로 균일하게 도포합니다. Meyerhofer 모델: 두께 ∝ η^(1/3)/√ω. Positive PR은 노광 후 현상 시 제거, Negative는 잔류합니다.',
+    controls:[
+      {key:'prRPM',       label:'스핀 속도', min:500,  max:8000, step:100, unit:'RPM'},
+      {key:'prViscosity', label:'PR 점도',   min:1,    max:50,   step:0.5, unit:'cSt'},
+      {key:'prType',      label:'PR 타입',   type:'select', options:['positive','negative']},
+    ],
+    formula:'t = k·η^(1/3) / √ω  [Meyerhofer Model]',
+    legend:[{c:'#222255',n:'Si',t:''},{c:'#4a7ab0',n:'SiO₂',t:'OXIDE'},{c:'#cc3300',n:'PR',t:'PHOTO RESIST'}],
+    computeRows: (d)=>[
+      {l:'PR 두께', v:`${d.prThk} nm`, s:'accent'},
+      {l:'균일도 (예상)', v:P.prRPM>2000?'±2%':'±5%', s:P.prRPM>2000?'ok':'warn'},
+      {l:'PR 타입', v:P.prType, s:'accent'},
+    ],
+    draw: drawPR
+  },
+  {
+    name:'노광 (Exposure)', sub:'PHOTOLITHOGRAPHY',
+    desc:'레티클 패턴을 통해 자외선을 조사합니다. Rayleigh 공식으로 최소 해상 CD와 DOF(초점심도)를 계산합니다. 파장이 짧을수록, NA가 높을수록 고해상도.',
+    controls:[
+      {key:'wavelength',    label:'광원 파장 λ',    min:13.5, max:436,  step:0.5, unit:'nm'},
+      {key:'NA',            label:'개구수 NA',       min:0.3,  max:1.35, step:0.01,unit:''},
+      {key:'k1',            label:'공정인수 k₁',    min:0.25, max:0.8,  step:0.01,unit:''},
+      {key:'dose',          label:'노광 에너지',     min:5,    max:150,  step:1,   unit:'mJ/cm²'},
+      {key:'doseThreshold', label:'PR 감도(임계값)', min:5,    max:60,   step:1,   unit:'mJ/cm²'},
+    ],
+    formula:'CD = k₁·λ/NA    DOF = k₂·λ/NA²  (k₂=0.5)',
+    legend:[{c:'#222255',n:'Si',t:''},{c:'#4a7ab0',n:'SiO₂',t:''},{c:'#aa2000',n:'PR 미노광',t:''},{c:'#ff8800',n:'PR 노광',t:'EXPOSED'}],
+    computeRows: (d)=>[
+      {l:'CD (Rayleigh)', v:`${d.cd} nm`, s:'accent'},
+      {l:'DOF',           v:`${d.dof} nm`, s:d.dofSt},
+      {l:'Exp. Latitude', v:`${d.el}%`,   s:d.expSt},
+      {l:'노광 상태',     v:d.expSt==='ok'?'정상':d.expSt==='warn'?'주의 △':'불량 ✗', s:d.expSt},
+    ],
+    draw: drawExposure
+  },
+  {
+    name:'현상 (Develop)', sub:'DEVELOPMENT',
+    desc:'TMAH 현상액으로 노광된 PR(Positive) 또는 미노광 PR(Negative)을 용해 제거합니다. 농도·온도·시간이 현상 속도(Mack 모델)와 CD bias에 영향을 줍니다.',
+    controls:[
+      {key:'tmahConc', label:'TMAH 농도',  min:0.5, max:5,   step:0.1, unit:'%'},
+      {key:'devTime',  label:'현상 시간',  min:10,  max:180,  step:5,   unit:'sec'},
+      {key:'devTemp',  label:'현상 온도',  min:15,  max:35,   step:0.5, unit:'°C'},
+    ],
+    formula:'R = R_max·(a+1)(1−M)ⁿ/(a+(1−M)ⁿ)  [Mack 4-parameter]',
+    legend:[{c:'#222255',n:'Si',t:''},{c:'#4a7ab0',n:'SiO₂',t:''},{c:'#aa2000',n:'PR 잔류',t:'MASK'}],
+    computeRows: (d)=>[
+      {l:'현상 속도',  v:`${d.devR} nm/s`, s:'accent'},
+      {l:'CD Bias',   v:`+${d.cdBias} nm`, s:parseFloat(d.cdBias)>3?'warn':'ok'},
+      {l:'예상 CD',   v:`${d.finalCD} nm`, s:d.cdSt},
+    ],
+    draw: drawDevelop
+  },
+  {
+    name:'식각 (Etch)', sub:'RIE DRY ETCHING',
+    desc:'플라즈마 RIE로 노출된 SiO₂를 제거합니다. RF Power↑·압력↓이면 이방성(수직 프로파일)이 향상되어 CD 제어가 좋아집니다. 선택비(SiO₂:PR)가 높을수록 마스크가 보존됩니다.',
+    controls:[
+      {key:'rfPower',    label:'RF Power',      min:50,  max:500, step:10, unit:'W'},
+      {key:'pressure',   label:'챔버 압력',     min:5,   max:100, step:5,  unit:'mTorr'},
+      {key:'etchGas',    label:'식각 가스',     type:'select', options:['CF4','CHF3','HBr']},
+      {key:'selectivity',label:'선택비(SiO₂:PR)', min:1, max:20,  step:0.5,unit:''},
+    ],
+    formula:'ER ∝ P_RF·γ_gas / p    Aniso = f(P_RF, p)',
+    legend:[{c:'#222255',n:'Si',t:''},{c:'#4a7ab0',n:'SiO₂',t:'PATTERNED'},{c:'#aa2000',n:'PR',t:'ETCH MASK'}],
+    computeRows: (d)=>[
+      {l:'식각 속도',     v:`${d.etchR} nm/min`, s:'accent'},
+      {l:'프로파일 각도', v:`${d.angle}°`,        s:d.angle>=88?'ok':d.angle>=78?'warn':'err'},
+      {l:'이방성',       v:d.angle>=88?'양호':'부분 등방성', s:d.angle>=88?'ok':'warn'},
+    ],
+    draw: drawEtch
+  },
+  {
+    name:'PR 제거 & 완성', sub:'STRIP & INSPECTION',
+    desc:'O₂ 플라즈마 애싱으로 PR을 완전 제거 후 CD를 측정합니다. 모든 공정 파라미터가 최종 CD에 누적 반영됩니다. 목표 CD=28nm ±5nm 이내여야 합니다.',
+    controls:[
+      {key:'ashTemp', label:'애싱 온도', min:100, max:350, step:10, unit:'°C'},
+    ],
+    formula:'CD_final = CD_litho + ΔCD_develop + ΔCD_etch',
+    legend:[{c:'#222255',n:'Si',t:''},{c:'#4a7ab0',n:'SiO₂',t:'FINAL PATTERN'}],
+    computeRows: (d)=>[
+      {l:'최종 CD',   v:`${d.finalCD} nm`, s:d.cdSt},
+      {l:'목표 CD',   v:'28.0 nm',         s:'accent'},
+      {l:'CD 오차',   v:`${(parseFloat(d.finalCD)-28).toFixed(1)} nm`, s:d.cdSt},
+      {l:'공정 판정', v:d.cdSt==='ok'?'PASS ✓':d.cdSt==='warn'?'MARGINAL △':'FAIL ✗', s:d.cdSt},
+    ],
+    draw: drawFinal
+  }
+];
+
+// ══════════════════════════════════════════
+//  UI RENDERING
+// ══════════════════════════════════════════
+let currentStep=0, autoInt=null, isAuto=false;
+
+function updateBadges() {
+  const d=getDerived(), el=document.getElementById('resultBadges');
+  if(!el)return;
+  const items=[];
+  if(currentStep>=3) {items.push({cl:d.expSt,t:`EL: ${d.el}%`});items.push({cl:d.dofSt,t:`DOF: ${d.dof}nm`});items.push({cl:'accent',t:`CD: ${d.cd}nm`});}
+  if(currentStep>=6) items.push({cl:d.cdSt,t:`Final: ${d.finalCD}nm`});
+  el.innerHTML=items.map(b=>`<div class="badge ${b.cl}"><span class="badge-dot"></span>${b.t}</div>`).join('');
+}
+
+function updateHeaderStatus() {
+  const d=getDerived();
+  document.getElementById('hdrCD').textContent=`CD: ${d.cd}nm`;
+  document.getElementById('hdrNode').textContent=parseFloat(d.cd)<10?'EUV NODE':parseFloat(d.cd)<30?`~${Math.round(parseFloat(d.cd)/5)*5}nm NODE`:'LEGACY NODE';
+  document.getElementById('hdrStatus').textContent=d.cdSt==='ok'?'IN SPEC':d.cdSt==='warn'?'MARGINAL':'OUT OF SPEC';
+}
+
+function buildCtrlHTML(ctrl) {
+  const v=P[ctrl.key];
+  if(ctrl.type==='select'){
+    const opts=ctrl.options.map(o=>`<option value="${o}"${P[ctrl.key]===o?' selected':''}>${o==='dry'?'Dry O₂':o==='wet'?'Wet H₂O':o==='positive'?'Positive PR':o==='negative'?'Negative PR':o==='CF4'?'CF₄ (fast)':o==='CHF3'?'CHF₃ (mid)':o==='HBr'?'HBr (slow)':o}</option>`).join('');
+    return `<div class="param-control">
+      <div class="param-header"><span class="param-label">${ctrl.label}</span><span class="param-value-display" id="d_${ctrl.key}">${P[ctrl.key]}</span></div>
+      <select class="param-slider" onchange="P['${ctrl.key}']=this.value;document.getElementById('d_${ctrl.key}').textContent=this.value;redraw();">${opts}</select>
+    </div>`;
+  }
+  return `<div class="param-control">
+    <div class="param-header"><span class="param-label">${ctrl.label}</span><span class="param-value-display" id="d_${ctrl.key}">${v} ${ctrl.unit}</span></div>
+    <input type="range" class="param-slider" min="${ctrl.min}" max="${ctrl.max}" step="${ctrl.step}" value="${v}"
+      oninput="P['${ctrl.key}']=parseFloat(this.value);document.getElementById('d_${ctrl.key}').textContent=parseFloat(this.value).toFixed(this.step<1?2:0)+' ${ctrl.unit}';redraw();">
+    <div class="param-range"><span>${ctrl.min}</span><span>${ctrl.max} ${ctrl.unit}</span></div>
+  </div>`;
+}
+
+function renderInfo() {
+  const s=STEPS[currentStep], d=getDerived();
+  const rows=s.computeRows(d);
+  const rowsHTML=rows.map(r=>`<div class="result-row"><span class="result-label">${r.l}</span><span class="result-val ${r.s}">${r.v}</span></div>`).join('');
+  document.getElementById('infoPanel').innerHTML=`
+    <div class="info-card">
+      <div class="info-card-title">공정 설명</div>
+      <div class="info-card-body">
+        <div class="info-desc">${s.desc}</div>
+        <div class="formula-box">▸ ${s.formula}</div>
+      </div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-title">계산 결과 (실시간)</div>
+      <div class="info-card-body"><div class="result-grid">${rowsHTML}</div></div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-title">파라미터 조정</div>
+      <div class="info-card-body">${s.controls.map(buildCtrlHTML).join('')}</div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-title">레이어 범례</div>
+      <div class="info-card-body">
+        <div class="layer-legend">
+          ${s.legend.map(l=>`<div class="legend-item"><div class="legend-color" style="background:${l.c}"></div><span class="legend-name">${l.n}</span><span class="legend-type">${l.t}</span></div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderStepList() {
+  document.getElementById('stepList').innerHTML=STEPS.map((s,i)=>`
+    <div class="step-item${i===currentStep?' active':''}${i<currentStep?' completed':''}" onclick="goToStep(${i})">
+      <div class="step-num"><span class="step-check">${i<currentStep?'✓':(i+1)}</span>STEP ${String(i+1).padStart(2,'0')}</div>
+      <div class="step-name">${s.name}</div>
+      <div class="step-sub">${s.sub}</div>
+    </div>`).join('');
+}
+
+function renderHeader() {
+  document.getElementById('stepNum').textContent=String(currentStep+1).padStart(2,'0');
+  document.getElementById('stepNameDisplay').textContent=STEPS[currentStep].name;
+  document.getElementById('stepCounter').textContent=`STEP ${currentStep+1} / ${STEPS.length}`;
+  document.getElementById('progressFill').style.width=((currentStep+1)/STEPS.length*100)+'%';
+  document.getElementById('prevBtn').disabled=currentStep===0;
+  document.getElementById('nextBtn').disabled=currentStep===STEPS.length-1;
+}
+
+function redraw() {
+  STEPS[currentStep].draw();
+  updateBadges();
+  updateHeaderStatus();
+  // Refresh computed results only (avoid full re-render which resets sliders)
+  const d=getDerived(), s=STEPS[currentStep];
+  const rows=s.computeRows(d);
+  rows.forEach((r,i)=>{
+    const cells=document.querySelectorAll('.result-val');
+    if(cells[i]){cells[i].textContent=r.v;cells[i].className=`result-val ${r.s}`;}
+  });
+}
+
+function triggerUV(){
+  if(currentStep===3){const b=document.getElementById('uvBeam');b.classList.remove('active');void b.offsetWidth;b.classList.add('active');}
+}
+
+function goToStep(i){
+  currentStep=i;
+  renderStepList();renderHeader();renderInfo();
+  STEPS[currentStep].draw();updateBadges();updateHeaderStatus();triggerUV();
+}
+function nextStep(){if(currentStep<STEPS.length-1)goToStep(currentStep+1);}
+function prevStep(){if(currentStep>0)goToStep(currentStep-1);}
+function toggleAuto(){
+  isAuto=!isAuto;const dot=document.getElementById('autoDot');
+  if(isAuto){dot.classList.add('active');autoInt=setInterval(()=>{if(currentStep>=STEPS.length-1){toggleAuto();return;}nextStep();},2600);}
+  else{dot.classList.remove('active');clearInterval(autoInt);}
+}
+function resetAll(){if(isAuto)toggleAuto();goToStep(0);}
+
+goToStep(0);
+</script>
+</body>
+</html>
